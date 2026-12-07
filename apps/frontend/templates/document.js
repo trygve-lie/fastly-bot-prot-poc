@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const inlineStyles = raw(
   readFileSync(join(__dirname, './css/layout.css'), 'utf8') +
-  readFileSync(join(__dirname, './css/transitions.css'), 'utf8')
+  readFileSync(join(__dirname, './css/transitions.css'), 'utf8') +
+  readFileSync(join(__dirname, './css/challenge.css'), 'utf8')
 );
 
 export function document(title, body, opts = {}) {
@@ -33,6 +34,10 @@ export function document(title, body, opts = {}) {
     <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
     ${description ? html`<meta name="description" content="${description}" />` : ''}
     <title>${title}</title>
+    <!-- Fastly embedded client challenge. Served by the Fastly edge (not the origin) and
+         cached for a day. Only does anything when Bot Management decides to challenge
+         this client; it then renders into .fastly-challenge (styled in css/challenge.css). -->
+    <script src="/_fs-ch-1T1wmsGaOgGaSxcX/challenge.js" defer></script>
     <script type="module" src="${waBasePath}/webawesome.loader.js"></script>
     <link rel="prefetch" href="${waBasePath}/styles/themes/default.css" as="style" />
     <link rel="prefetch" href="${waBasePath}/styles/utilities.css" as="style" />
@@ -68,6 +73,7 @@ export function document(title, body, opts = {}) {
     <style>${inlineStyles}</style>
   </head>
   <body>
+    <div class="fastly-challenge" role="status" aria-live="polite"></div>
     ${body}
     <script type="module" src="${clientScriptPath}"></script>
     <script>

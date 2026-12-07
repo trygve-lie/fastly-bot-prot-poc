@@ -18,6 +18,12 @@ const apiMobilityBase   = process.env.API_MOBILITY_URL   ? `http://${process.env
 const apiRealestateBase = process.env.API_REALESTATE_URL ? `http://${process.env.API_REALESTATE_URL}` : 'http://localhost:3002';
 const apiRecommerceBase = process.env.API_RECOMMERCE_URL ? `http://${process.env.API_RECOMMERCE_URL}` : 'http://localhost:3003';
 
+// Calls to the backend APIs must fail fast. A hanging API would otherwise hold the
+// page until Fastly's first-byte timeout (15s) and the user gets a 503 instead of
+// a page rendered without that section.
+const API_TIMEOUT_MS = 3000;
+const apiFetch = (url) => fetch(url, { signal: AbortSignal.timeout(API_TIMEOUT_MS) });
+
 const app = new Hono();
 
 app.use(compress());
@@ -39,6 +45,13 @@ app.get('/manifest.json', serveStatic({ path: './public/manifest.json' }));
 app.use('/sw.js', async (c, next) => { await next(); c.header('Cache-Control', 'no-cache'); });
 app.get('/sw.js',         serveStatic({ path: './public/sw.js' }));
 app.get('/icons/:file',   serveStatic({ root: './public' }));
+
+// Logo shown on Fastly's interstitial challenge page (light and dark scheme).
+// Fastly requests these paths from the origin; they must return 2xx with an image/* type.
+// https://www.fastly.com/documentation/guides/security/client-challenges/adding-custom-logos-to-interstitial-pages
+app.use('/fastly/*', async (c, next) => { await next(); c.header('Cache-Control', 'public, max-age=86400'); });
+app.get('/fastly/logo',      serveStatic({ path: './public/icons/icon-512.png' }));
+app.get('/fastly/dark-logo', serveStatic({ path: './public/icons/icon-512.png' }));
 
 // ---------------------------------------------------------------------------
 // Dummy data
@@ -187,7 +200,7 @@ app.get('/sitemap-realestate.xml', async (c) => {
 
   let ids = [];
   try {
-    const data = await fetch(`${apiRealestateBase}/api/sitemap`).then(r => r.json());
+    const data = await apiFetch(`${apiRealestateBase}/api/sitemap`).then(r => r.json());
     ids = data.listing_ids ?? [];
   } catch (_) {}
 
@@ -215,7 +228,7 @@ app.get('/sitemap-mobility.xml', async (c) => {
 
   let ids = [];
   try {
-    const data = await fetch(`${apiMobilityBase}/api/sitemap`).then(r => r.json());
+    const data = await apiFetch(`${apiMobilityBase}/api/sitemap`).then(r => r.json());
     ids = data.listing_ids ?? [];
   } catch (_) {}
 
@@ -243,7 +256,7 @@ app.get('/sitemap-recommerce.xml', async (c) => {
 
   let ids = [];
   try {
-    const data = await fetch(`${apiRecommerceBase}/api/sitemap`).then(r => r.json());
+    const data = await apiFetch(`${apiRecommerceBase}/api/sitemap`).then(r => r.json());
     ids = data.listing_ids ?? [];
   } catch (_) {}
 
@@ -271,9 +284,9 @@ ${entries}
 app.get('/services', async (c) => {
   c.header('Cache-Control', 'no-store');
   const [mobility, realestate, recommerce] = await Promise.all([
-    fetch(`${apiMobilityBase}/api/search`).then(r => r.json()),
-    fetch(`${apiRealestateBase}/api/search`).then(r => r.json()),
-    fetch(`${apiRecommerceBase}/api/search`).then(r => r.json()),
+    apiFetch(`${apiMobilityBase}/api/search`).then(r => r.json()),
+    apiFetch(`${apiRealestateBase}/api/search`).then(r => r.json()),
+    apiFetch(`${apiRecommerceBase}/api/search`).then(r => r.json()),
   ]);
   return c.json({ mobility, realestate, recommerce });
 });
@@ -289,7 +302,7 @@ app.get('/', async (c) => {
   const { apiBase, slug, typeKey } = sources[Math.floor(Math.random() * sources.length)];
   let intent = '', items = [];
   try {
-    const data = await fetch(`${apiBase}/api/intent?limit=10`).then(r => r.json());
+    const data = await apiFetch(`${apiBase}/api/intent?limit=10`).then(r => r.json());
     intent = data.intent ?? '';
     items  = data.hits  ?? [];
   } catch (_) {}
@@ -305,7 +318,7 @@ app.get('/realestate', async (c) => {
   c.header('Surrogate-Key', 'realestate');
   let intent = '', items = [];
   try {
-    const data = await fetch(`${apiRealestateBase}/api/intent?limit=10`).then(r => r.json());
+    const data = await apiFetch(`${apiRealestateBase}/api/intent?limit=10`).then(r => r.json());
     intent = data.intent ?? '';
     items = data.hits ?? [];
   } catch (_) {}
@@ -321,7 +334,7 @@ app.get('/mobility', async (c) => {
   c.header('Surrogate-Key', 'mobility');
   let intent = '', items = [];
   try {
-    const data = await fetch(`${apiMobilityBase}/api/intent?limit=10`).then(r => r.json());
+    const data = await apiFetch(`${apiMobilityBase}/api/intent?limit=10`).then(r => r.json());
     intent = data.intent ?? '';
     items = data.hits ?? [];
   } catch (_) {}
@@ -339,7 +352,7 @@ app.get('/realestate/search', async (c) => {
   const query = c.req.query('q') || '';
   let hits = [];
   try {
-    const data = await fetch(`${apiRealestateBase}/api/search?q=${encodeURIComponent(query)}`).then(r => r.json());
+    const data = await apiFetch(`${apiRealestateBase}/api/search?q=${encodeURIComponent(query)}`).then(r => r.json());
     hits = data.hits ?? [];
   } catch (_) {}
   return c.html(subPageLayout('Search Real Estate', apiSearchPage({
@@ -354,8 +367,8 @@ app.get('/realestate/item/:id', async (c) => {
   let listing = null, similar = [];
   try {
     const [itemRes, simRes] = await Promise.all([
-      fetch(`${apiRealestateBase}/api/listings/${encodeURIComponent(id)}`),
-      fetch(`${apiRealestateBase}/api/listings/${encodeURIComponent(id)}/similar?limit=5`),
+      apiFetch(`${apiRealestateBase}/api/listings/${encodeURIComponent(id)}`),
+      apiFetch(`${apiRealestateBase}/api/listings/${encodeURIComponent(id)}/similar?limit=5`),
     ]);
     if (itemRes.ok) listing = await itemRes.json();
     if (simRes.ok) similar = (await simRes.json()).hits ?? [];
@@ -374,7 +387,7 @@ app.get('/mobility/search', async (c) => {
   const query = c.req.query('q') || '';
   let hits = [];
   try {
-    const data = await fetch(`${apiMobilityBase}/api/search?q=${encodeURIComponent(query)}`).then(r => r.json());
+    const data = await apiFetch(`${apiMobilityBase}/api/search?q=${encodeURIComponent(query)}`).then(r => r.json());
     hits = data.hits ?? [];
   } catch (_) {}
   return c.html(subPageLayout('Search Mobility', apiSearchPage({
@@ -389,8 +402,8 @@ app.get('/mobility/item/:id', async (c) => {
   let vehicle = null, similar = [];
   try {
     const [itemRes, simRes] = await Promise.all([
-      fetch(`${apiMobilityBase}/api/vehicles/${encodeURIComponent(id)}`),
-      fetch(`${apiMobilityBase}/api/vehicles/${encodeURIComponent(id)}/similar?limit=5`),
+      apiFetch(`${apiMobilityBase}/api/vehicles/${encodeURIComponent(id)}`),
+      apiFetch(`${apiMobilityBase}/api/vehicles/${encodeURIComponent(id)}/similar?limit=5`),
     ]);
     if (itemRes.ok) vehicle = await itemRes.json();
     if (simRes.ok) similar = (await simRes.json()).hits ?? [];
@@ -426,7 +439,7 @@ app.get('/recommerce', async (c) => {
   c.header('Surrogate-Key', 'recommerce');
   let intent = '', items = [];
   try {
-    const data = await fetch(`${apiRecommerceBase}/api/intent?limit=10`).then(r => r.json());
+    const data = await apiFetch(`${apiRecommerceBase}/api/intent?limit=10`).then(r => r.json());
     intent = data.intent ?? '';
     items = data.hits ?? [];
   } catch (_) {}
@@ -442,7 +455,7 @@ app.get('/recommerce/search', async (c) => {
   const query = c.req.query('q') || '';
   let hits = [];
   try {
-    const data = await fetch(`${apiRecommerceBase}/api/search?q=${encodeURIComponent(query)}`).then(r => r.json());
+    const data = await apiFetch(`${apiRecommerceBase}/api/search?q=${encodeURIComponent(query)}`).then(r => r.json());
     hits = data.hits ?? [];
   } catch (_) {}
   return c.html(subPageLayout('Search Recommerce', apiSearchPage({
@@ -457,8 +470,8 @@ app.get('/recommerce/item/:id', async (c) => {
   let item = null, similar = [];
   try {
     const [itemRes, simRes] = await Promise.all([
-      fetch(`${apiRecommerceBase}/api/items/${encodeURIComponent(id)}`),
-      fetch(`${apiRecommerceBase}/api/items/${encodeURIComponent(id)}/similar?limit=5`),
+      apiFetch(`${apiRecommerceBase}/api/items/${encodeURIComponent(id)}`),
+      apiFetch(`${apiRecommerceBase}/api/items/${encodeURIComponent(id)}/similar?limit=5`),
     ]);
     if (itemRes.ok) item = await itemRes.json();
     if (simRes.ok) similar = (await simRes.json()).hits ?? [];

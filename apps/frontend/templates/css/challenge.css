@@ -1,0 +1,118 @@
+/*
+ * Fastly embedded client challenge
+ * https://www.fastly.com/documentation/guides/security/client-challenges/embedding-dynamic-challenges-in-pages
+ *
+ * challenge.js (served by Fastly at /_fs-ch-1T1wmsGaOgGaSxcX/challenge.js) fills
+ * .fastly-challenge and sets data-challenge-status to one of:
+ *   started | processing | complete | error | captcha_prompted
+ *
+ * - No status (no challenge for this client): hidden.
+ * - started / processing (PAT or JS proof-of-work): small status pill, bottom corner.
+ * - captcha_prompted (headless/suspicious client): centred dialog with backdrop,
+ *   the user must solve it to continue.
+ * - complete: pill shows "Verified", then fades away.
+ * - error: pill shows an error with a hint to reload.
+ */
+
+.fastly-challenge {
+  position: fixed;
+  z-index: 10000;
+  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+  inset-inline-end: 1rem;
+  display: none;
+  align-items: center;
+  gap: 0.75rem;
+  max-inline-size: min(28rem, calc(100vw - 2rem));
+  padding: 0.625rem 1rem;
+  border-radius: var(--wa-border-radius-pill, 999px);
+  background: var(--wa-color-surface-raised, #fff);
+  color: var(--wa-color-text-normal, #1f2937);
+  box-shadow: var(--wa-shadow-l, 0 8px 24px rgb(0 0 0 / 0.15));
+  font: 500 0.875rem/1.4 var(--wa-font-family-body, system-ui, sans-serif);
+}
+
+.fastly-challenge[data-challenge-status] {
+  display: inline-flex;
+}
+
+/* Status indicator dot / spinner */
+.fastly-challenge[data-challenge-status]::before {
+  content: "";
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.fastly-challenge[data-challenge-status]::after {
+  flex: 1;
+}
+
+/* Running: PAT / non-interactive proof-of-work */
+.fastly-challenge[data-challenge-status="started"]::before,
+.fastly-challenge[data-challenge-status="processing"]::before {
+  border: 2px solid var(--wa-color-neutral-border-quiet, #e5e7eb);
+  border-block-start-color: var(--wa-color-brand-fill-loud, #2563eb);
+  animation: fastly-challenge-spin 0.8s linear infinite;
+}
+.fastly-challenge[data-challenge-status="started"]::after,
+.fastly-challenge[data-challenge-status="processing"]::after {
+  content: "Checking your browser…";
+}
+
+/* Done */
+.fastly-challenge[data-challenge-status="complete"] {
+  animation: fastly-challenge-out 0.4s ease 1.5s forwards;
+}
+.fastly-challenge[data-challenge-status="complete"]::before {
+  background: var(--wa-color-success-fill-loud, #059669)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E")
+    center / 0.8rem no-repeat;
+}
+.fastly-challenge[data-challenge-status="complete"]::after {
+  content: "Verified";
+}
+
+/* Failed */
+.fastly-challenge[data-challenge-status="error"]::before {
+  background: var(--wa-color-danger-fill-loud, #dc2626)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cline x1='12' y1='6' x2='12' y2='13'/%3E%3Cline x1='12' y1='18' x2='12' y2='18'/%3E%3C/svg%3E")
+    center / 0.8rem no-repeat;
+}
+.fastly-challenge[data-challenge-status="error"]::after {
+  content: "Browser check failed — reload the page to try again.";
+}
+
+/* Interactive (CAPTCHA): centred dialog. Fastly renders the CAPTCHA inside the element. */
+.fastly-challenge[data-challenge-status="captcha_prompted"] {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  flex-direction: column;
+  align-items: stretch;
+  inline-size: min(24rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border-radius: var(--wa-border-radius-l, 0.75rem);
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5), var(--wa-shadow-l, 0 8px 24px rgb(0 0 0 / 0.15));
+}
+.fastly-challenge[data-challenge-status="captcha_prompted"]::before {
+  content: "Please confirm you are human";
+  inline-size: auto;
+  block-size: auto;
+  border-radius: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+@keyframes fastly-challenge-spin {
+  to { rotate: 360deg; }
+}
+
+@keyframes fastly-challenge-out {
+  to { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fastly-challenge[data-challenge-status]::before { animation-duration: 2.4s; }
+  .fastly-challenge[data-challenge-status="complete"] { animation-duration: 0s; }
+}
