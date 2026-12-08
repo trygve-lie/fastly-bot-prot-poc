@@ -34,6 +34,12 @@ export function document(title, body, opts = {}) {
     <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
     ${description ? html`<meta name="description" content="${description}" />` : ''}
     <title>${title}</title>
+    <!-- Fastly Bot Management advanced client-side detection (headless browsers).
+         Without it Bot Management does not detect headless Chrome and similar. Must be the
+         first script in <head>, loaded synchronously (no defer/async), per Fastly's docs:
+         https://www.fastly.com/documentation/guides/security/bot-management/using-advanced-client-side-detections/
+         Served by the Fastly edge (not the origin) and cached for a day. -->
+    <script src="/_fs-ch-1T1wmsGaOgGaSxcX/assets/script.js"></script>
     <!-- Fastly embedded client challenge. Served by the Fastly edge (not the origin) and
          cached for a day. Only does anything when Bot Management decides to challenge
          this client; it then renders into .fastly-challenge (styled in css/challenge.css). -->
